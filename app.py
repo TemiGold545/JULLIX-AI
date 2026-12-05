@@ -1,17 +1,20 @@
+
 import os
+import requests
 from pathlib import Path
 from flask import Flask, jsonify, request, send_from_directory
-from dotenv import load_dotenv
-from google import genai
-from google.genai import types
 
 BASE_DIR = Path(__file__).resolve().parent
-FRONTEND_DIR = BASE_DIR.parent / "frontend"
-load_dotenv(BASE_DIR / ".env")
+FRONTEND_DIR = BASE_DIR / "frontend"
 
-app = Flask(__name__, static_folder=str(FRONTEND_DIR), static_url_path="")
-API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+app = Flask(__name__)
+
+ACCOUNT_ID = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
+API_TOKEN = os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
+MODEL = os.getenv(
+    "CLOUDFLARE_MODEL",
+    "@cf/meta/llama-3.1-8b-instruct"
+)
 
 @app.get("/")
 def home():
@@ -26,58 +29,85 @@ def static_files(path):
 
 @app.get("/api/health")
 def health():
-    return jsonify({"ok": True, "ai_configured": bool(API_KEY)})
+    return jsonify({
+        "ok": True,
+        "ai_configured": bool(ACCOUNT_ID and API_TOKEN)
+    })
 
 @app.post("/api/chat")
 def chat():
-    if not API_KEY:
-        return jsonify({"error": "Jullix is not connected to an AI provider yet. Add GEMINI_API_KEY to the backend environment settings."}), 503
+    if not ACCOUNT_ID or not API_TOKEN:
+        return jsonify({
+            "error": "Jullix AI is not connected. Check the Cloudflare environment variables."
+        }), 503
 
     body = request.get_json(silent=True) or {}
     messages = body.get("messages", [])
+
     if not isinstance(messages, list) or not messages:
         return jsonify({"error": "Please send a message."}), 400
 
-    contents = []
-    for item in messages[-20:]:
+    prompt = (
+        "You are Jullix, a friendly, thoughtful and helpful AI assistant. "
+        "Explain clearly, be respectful, admit uncertainty, and use concise "
+        "steps when useful. Do not claim to perform actions you cannot perform.\n\n"
+    )
+
+    for item in messages[-12:]:
         if not isinstance(item, dict):
             continue
-        role = item.get("role")
-        text = item.get("content", "")
-        if role not in ("user", "assistant") or not isinstance(text, str):
-            continue
-        if not text.strip():
-            continue
-        contents.append(types.Content(
-            role="user" if role == "user" else "model",
-            parts=[types.Part.from_text(text=text[:12000])]
-        ))
 
-    if not contents or contents[-1].role != "user":
-        return jsonify({"error": "Your latest message is missing."}), 400
+        role = item.get("role")
+        content = item.get("content", "")
+
+        if role not in ("user", "assistant") or not isinstance(content, str):
+            continue
+
+        if content.strip():
+            label = "User" if role == "user" else "Jullix"
+            prompt += f"{label}: {content[:6000]}\n"
+
+    prompt += "\nJullix:"
+
+    url = (
+        f"https://api.cloudflare.com/client/v4/accounts/"
+        f"{ACCOUNT_ID}/ai/run/{MODEL}"
+    )
 
     try:
-        client = genai.Client(api_key=API_KEY)
-        response = client.models.generate_content(
-            model=MODEL,
-            contents=contents,
-            config=types.GenerateContentConfig(
-                system_instruction=(
-                    "You are Jullix, a friendly, thoughtful, and helpful AI assistant. "
-                    "Explain clearly, be respectful, admit uncertainty, and use concise "
-                    "steps when useful. Do not claim to have performed actions you cannot perform."
-                ),
-                temperature=0.7,
-                max_output_tokens=1200
-            )
+        response = requests.post(
+            url,
+            headers={
+                "Authorization": f"Bearer {API_TOKEN}",
+                "Content-Type": "application/json"
+            },
+            json={"prompt": prompt},
+            timeout=60
         )
-        reply = (response.text or "").strip()
+
+        data = response.json()
+
+        if not response.ok or not data.get("success"):
+            app.logger.error("Cloudflare AI request failed: %s", data)
+            return jsonify({
+                "error": "Jullix could not reach its AI provider. Check your Cloudflare settings and logs."
+            }), 502
+
+        reply = data.get("result", {}).get("response", "").strip()
+
         if not reply:
-            return jsonify({"error": "The AI returned an empty response. Please try again."}), 502
+            return jsonify({"error": "The AI returned an empty response."}), 502
+
         return jsonify({"reply": reply})
-    except Exception:
-        app.logger.exception("AI provider request failed")
-        return jsonify({"error": "Jullix could not get a response from the AI provider. Check the API key, model setting, provider quota, and server logs."}), 502
+
+    except requests.RequestException:
+        app.logger.exception("Cloudflare connection failed")
+        return jsonify({
+            "error": "Jullix could not connect to Cloudflare. Please try again."
+        }), 502
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.getenv("PORT", "5000")), debug=False)
+    app.run(
+        host="0.0.0.0",
+        port=int(os.getenv("PORT", "5000"))
+    )
