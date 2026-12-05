@@ -1,0 +1,10 @@
+{
+  "name": "Jullix AI",
+  "short_name": "Jullix",
+  "description": "Your intelligent companion.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fffafd",
+  "theme_color": "#e94d91",
+  "icons": [{"src":"/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+}

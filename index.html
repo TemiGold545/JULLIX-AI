@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#e94d91">
+  <meta name="description" content="Jullix AI — your intelligent companion.">
+  <title>Jullix AI</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-mark">J</div>
+        <div><strong>JULLIX</strong><span>AI ASSISTANT</span></div>
+      </div>
+      <button class="new-chat" id="newChatBtn"><span>＋</span> New chat</button>
+      <div class="side-label">YOUR SPACE</div>
+      <button class="side-link active" id="homeBtn">✦ <span>Assistant</span></button>
+      <button class="side-link" id="historyBtn">◷ <span>Chat history</span></button>
+      <div class="history-list" id="historyList"></div>
+      <div class="sidebar-bottom">
+        <div class="profile-avatar">J</div>
+        <div class="profile-copy"><strong>Jullix AI</strong><span>Here to help</span></div>
+        <span class="online-dot"></span>
+      </div>
+    </aside>
+
+    <main class="main-panel">
+      <header class="topbar">
+        <button class="mobile-menu" id="menuBtn" aria-label="Open menu">☰</button>
+        <div class="topbar-title"><span class="status-dot"></span> Your AI companion</div>
+        <button class="clear-btn" id="clearBtn" title="Clear current chat">Clear chat</button>
+      </header>
+
+      <section class="chat-area" id="chatArea">
+        <div class="welcome" id="welcome">
+          <div class="welcome-orb"><span>J</span><i></i></div>
+          <p class="eyebrow">A LITTLE BRILLIANCE, EVERY DAY</p>
+          <h1>Hey there! What can I<br><em>help you with?</em></h1>
+          <p class="welcome-sub">Ask a question, explore an idea, or make something wonderful.</p>
+          <div class="suggestions">
+            <button class="suggestion" data-prompt="Explain a difficult topic in simple words."><b>✧</b><span><strong>Explain something</strong><small>Make a tricky topic simple</small></span><i>↗</i></button>
+            <button class="suggestion" data-prompt="Help me brainstorm a creative project."><b>✎</b><span><strong>Brainstorm ideas</strong><small>Start something new</small></span><i>↗</i></button>
+            <button class="suggestion" data-prompt="Help me write a clear and engaging message."><b>⌁</b><span><strong>Write with me</strong><small>Turn thoughts into words</small></span><i>↗</i></button>
+            <button class="suggestion" data-prompt="Help me understand and fix this code: "><b>{ }</b><span><strong>Code together</strong><small>Build and debug step by step</small></span><i>↗</i></button>
+          </div>
+        </div>
+        <div class="messages" id="messages" aria-live="polite"></div>
+      </section>
+
+      <footer class="composer-wrap">
+        <form class="composer" id="chatForm">
+          <textarea id="promptInput" rows="1" placeholder="Message Jullix..." aria-label="Message Jullix"></textarea>
+          <div class="composer-tools">
+            <span class="privacy-note"><span>✦</span> Be curious. Be kind.</span>
+            <div class="composer-actions">
+              <button type="button" class="tool-btn" id="voiceBtn" title="Voice input" aria-label="Voice input">🎙</button>
+              <button type="submit" class="send-btn" id="sendBtn" aria-label="Send message">↑</button>
+            </div>
+          </div>
+        </form>
+        <p class="disclaimer">Jullix can make mistakes. Check important information.</p>
+      </footer>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
