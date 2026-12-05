@@ -31,6 +31,8 @@ def static_files(path):
 def health():
     return jsonify({
         "ok": True,
+        "account_id_detected": bool(ACCOUNT_ID),
+        "api_token_detected": bool(API_TOKEN),
         "ai_configured": bool(ACCOUNT_ID and API_TOKEN)
     })
 
