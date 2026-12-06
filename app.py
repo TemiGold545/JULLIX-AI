@@ -1,6 +1,7 @@
 
 import os
 import requests
+import urllib.parse
 from pathlib import Path
 from flask import Flask, jsonify, request, send_from_directory
 
@@ -26,7 +27,37 @@ def static_files(path):
     if candidate.is_file():
         return send_from_directory(FRONTEND_DIR, path)
     return jsonify({"error": "Not found"}), 404
+def search_duckduckgo(query):
+    url = "https://api.duckduckgo.com/?" + urllib.parse.urlencode({
+        "q": query,
+        "format": "json",
+        "no_html": "1",
+        "no_redirect": "1",
+        "skip_disambig": "1"
+    })
 
+    try:
+        response = requests.get(url, timeout=15)
+        response.raise_for_status()
+        data = response.json()
+
+        results = []
+
+        if data.get("AbstractText"):
+            results.append(
+                f"Summary: {data['AbstractText']}\n"
+                f"Source: {data.get('AbstractURL', '')}"
+            )
+
+        for item in data.get("RelatedTopics", [])[:5]:
+            if isinstance(item, dict) and item.get("Text"):
+                results.append(item["Text"])
+
+        return "\n".join(results)
+
+    except requests.RequestException:
+        app.logger.exception("DuckDuckGo search failed")
+        return ""
 @app.get("/api/health")
 def health():
     return jsonify({
@@ -68,6 +99,29 @@ def chat():
         if content.strip():
             label = "User" if role == "user" else "Jullix"
             prompt += f"{label}: {content[:6000]}\n"
+    
+    latest_question = next(
+        (
+            item.get("content", "")
+            for item in reversed(messages)
+            if isinstance(item, dict)
+            and item.get("role") == "user"
+            and isinstance(item.get("content"), str)
+        ),
+        ""
+    )
+
+    if latest_question.strip():
+        web_results = search_duckduckgo(latest_question)
+
+        if web_results:
+            prompt += (
+                "\n\nDuckDuckGo information:\n"
+                + web_results[:5000]
+                + "\nUse this information only when relevant. "
+                "If it is incomplete or outdated, say so. "
+                "Do not invent facts or sources.\n"
+            )
 
     prompt += "\nJullix:"
 
