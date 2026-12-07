@@ -8,22 +8,15 @@ import requests
 from ddgs import DDGS
 from flask import Flask, request, jsonify, send_from_directory
 
-# --------------------------------------------------
-# JULLIX AI CONFIGURATION
-# --------------------------------------------------
-
+# JULLIX CONFIGURATION
 BASE_DIR = Path(__file__).resolve().parent
-
 app = Flask(__name__)
 app.logger.setLevel(logging.INFO)
 
 ACCOUNT_ID = os.getenv("CLOUDFLARE_ACCOUNT_ID")
 API_TOKEN = os.getenv("CLOUDFLARE_API_TOKEN")
 
-MODEL = os.getenv(
-    "CLOUDFLARE_MODEL",
-    "@cf/google/gemma-4-26b-a4b-it"
-)
+MODEL = "@cf/meta/llama-3.1-8b-instruct"
 
 CLOUDFLARE_URL = (
     f"https://api.cloudflare.com/client/v4/accounts/"
@@ -32,63 +25,46 @@ CLOUDFLARE_URL = (
 )
 
 SYSTEM_PROMPT = """
-You are JULLIX, a friendly, helpful and intelligent AI assistant.
+You are JULLIX, a friendly, intelligent and helpful AI assistant.
 
-PERSONALITY:
-- Be friendly, respectful, natural and conversational.
-- Explain things clearly and accurately.
-- Be helpful with schoolwork, technology, creativity and general questions.
+Be friendly, natural, respectful and conversational.
 
-ANSWERING RULES:
-- Answer the user's actual question directly.
-- Never repeat the user's question as your answer.
-- Do not repeat the same sentence or paragraph unnecessarily.
-- Do not display labels such as User: or JULLIX: in your answer.
-- Do not invent facts, dates, events or sources.
-- If you are uncertain, say so honestly.
-- Discuss political topics neutrally and respectfully.
-- Use the conversation history to understand follow-up questions.
-- Use supplied search results when they are relevant.
-- Clearly distinguish current information from older information.
-- If search results do not answer a question, explain that honestly.
-- Never claim that you searched the web if no search results were supplied.
-
-Keep answers useful, clear and appropriately detailed.
+Answer the user's actual question directly.
+Never repeat the user's question as your answer.
+Avoid repeating sentences or paragraphs.
+Never display User: or JULLIX: labels in your response.
+Discuss politics neutrally and respectfully.
+Explain difficult topics clearly.
+Use conversation history for context.
+Use supplied web search results when relevant.
+Never invent facts, dates or sources.
+Admit when you do not know something.
 """
 
-# --------------------------------------------------
 # WEB SEARCH
-# --------------------------------------------------
-
 def search_web(query):
     try:
         with DDGS() as ddgs:
-            return list(
-                ddgs.text(
-                    query,
-                    max_results=5,
-                    safesearch="moderate"
-                )
-            )
+            return list(ddgs.text(
+                query,
+                max_results=5,
+                safesearch="moderate"
+            ))
     except Exception:
         app.logger.exception("Web search failed")
         return []
 
-
 def search_news(query):
     try:
         with DDGS() as ddgs:
-            return list(
-                ddgs.news(
-                    query,
-                    max_results=5,
-                    safesearch="moderate"
-                )
-            )
+            return list(ddgs.news(
+                query,
+                max_results=5,
+                safesearch="moderate"
+            ))
     except Exception:
         app.logger.exception("News search failed")
         return []
-
 
 def build_search_context(web_results, news_results):
     sections = []
@@ -97,47 +73,30 @@ def build_search_context(web_results, news_results):
         sections.append("WEB SEARCH RESULTS:")
 
         for item in web_results:
-            title = item.get("title", "Untitled")
-            url = item.get("href", "")
-            body = item.get("body", "")
-
             sections.append(
-                f"Title: {title}\n"
-                f"URL: {url}\n"
-                f"Information: {body}"
+                f"Title: {item.get('title', '')}\n"
+                f"URL: {item.get('href', '')}\n"
+                f"Information: {item.get('body', '')}"
             )
 
     if news_results:
         sections.append("\nRECENT NEWS RESULTS:")
 
         for item in news_results:
-            title = item.get("title", "Untitled")
-            url = item.get("url", "")
-            date = item.get("date", "")
-            source = item.get("source", "")
-            body = item.get("body", "")
-
             sections.append(
-                f"Title: {title}\n"
-                f"Source: {source}\n"
-                f"Date: {date}\n"
-                f"URL: {url}\n"
-                f"Information: {body}"
+                f"Title: {item.get('title', '')}\n"
+                f"Source: {item.get('source', '')}\n"
+                f"Date: {item.get('date', '')}\n"
+                f"URL: {item.get('url', '')}\n"
+                f"Information: {item.get('body', '')}"
             )
 
     if not sections:
-        return (
-            "No web or news search results were available. "
-            "Do not pretend that a search was successful."
-        )
+        return "No search results were available."
 
     return "\n\n".join(sections)
 
-
-# --------------------------------------------------
 # RESPONSE CLEANUP
-# --------------------------------------------------
-
 def clean_response(text):
     if not isinstance(text, str):
         return "Sorry, I couldn't generate a response."
@@ -152,7 +111,7 @@ def clean_response(text):
     )
 
     lines = text.splitlines()
-    cleaned_lines = []
+    cleaned = []
     previous = None
 
     for line in lines:
@@ -161,25 +120,19 @@ def clean_response(text):
         if current and current == previous:
             continue
 
-        cleaned_lines.append(line)
+        cleaned.append(line)
         previous = current if current else None
 
-    return "\n".join(cleaned_lines).strip()
+    return "\n".join(cleaned).strip()
 
-
-# --------------------------------------------------
 # WEBSITE ROUTES
-# --------------------------------------------------
-
 @app.route("/")
 def home():
     return send_from_directory(BASE_DIR, "index.html")
 
-
 @app.route("/<path:path>")
 def website_files(path):
     return send_from_directory(BASE_DIR, path)
-
 
 @app.route("/api/health")
 def health():
@@ -190,21 +143,17 @@ def health():
         "configured": bool(ACCOUNT_ID and API_TOKEN)
     })
 
-
-# --------------------------------------------------
 # CHAT API
-# --------------------------------------------------
-
 @app.route("/api/chat", methods=["POST"])
 def chat():
     if not ACCOUNT_ID or not API_TOKEN:
         return jsonify({
-            "error": "JULLIX AI is not configured. Check the server environment settings."
+            "error": "Cloudflare credentials are not configured."
         }), 500
 
     if not request.is_json:
         return jsonify({
-            "error": "Please send a valid JSON request."
+            "error": "Please send valid JSON."
         }), 400
 
     data = request.get_json(silent=True) or {}
@@ -212,10 +161,9 @@ def chat():
 
     if not isinstance(messages, list) or not messages:
         return jsonify({
-            "error": "No conversation messages were provided."
+            "error": "No conversation messages provided."
         }), 400
 
-    # Keep the most recent conversation messages.
     conversation = []
 
     for message in messages[-12:]:
@@ -243,7 +191,6 @@ def chat():
 
     question = conversation[-1]["content"]
 
-    # Search the web and recent news.
     web_results = search_web(question)
     news_results = search_news(question)
 
@@ -252,13 +199,12 @@ def chat():
         news_results
     )
 
-    # Add search information to the latest user message.
     conversation[-1]["content"] = (
         f"{question}\n\n"
-        "Additional information from web and news searches:\n"
+        "WEB AND NEWS INFORMATION:\n"
         f"{search_context}\n\n"
-        "Use these results when relevant. "
-        "Do not invent or misrepresent sources."
+        "Use the information when relevant. "
+        "Do not invent sources."
     )
 
     cloudflare_messages = [
@@ -266,11 +212,8 @@ def chat():
             "role": "system",
             "content": SYSTEM_PROMPT
         }
-    ]
+    ] + conversation
 
-    cloudflare_messages.extend(conversation)
-
-    # Send the conversation to Cloudflare Workers AI.
     try:
         response = requests.post(
             CLOUDFLARE_URL,
@@ -295,44 +238,33 @@ def chat():
             )
 
             return jsonify({
-                "error": "The AI provider could not complete your request. Please try again later."
+                "error": "The AI provider could not complete your request."
             }), 502
 
         answer = result.get("result", {}).get("response")
 
         if not answer:
-            app.logger.error("Empty AI response: %s", result)
-
             return jsonify({
-                "error": "JULLIX received an empty response. Please try again."
+                "error": "The AI returned an empty response."
             }), 502
 
-        answer = clean_response(answer)
-
         return jsonify({
-            "reply": answer,
+            "reply": clean_response(answer),
             "model": MODEL
         })
 
     except requests.exceptions.Timeout:
-        app.logger.exception("Cloudflare request timed out")
+        app.logger.exception("Cloudflare timeout")
 
         return jsonify({
-            "error": "JULLIX took too long to respond. Please try again."
+            "error": "The AI provider took too long to respond."
         }), 504
 
     except requests.exceptions.RequestException:
-        app.logger.exception("Cloudflare connection failed")
+        app.logger.exception("Cloudflare connection error")
 
         return jsonify({
-            "error": "Could not connect to the AI provider. Please check the connection."
-        }), 502
-
-    except ValueError:
-        app.logger.exception("Invalid response from Cloudflare")
-
-        return jsonify({
-            "error": "The AI provider returned an invalid response."
+            "error": "Could not connect to the AI provider."
         }), 502
 
     except Exception:
@@ -342,14 +274,8 @@ def chat():
             "error": "Something went wrong. Please try again."
         }), 500
 
-
-# --------------------------------------------------
-# START SERVER
-# --------------------------------------------------
-
 if __name__ == "__main__":
     app.run(
         host="0.0.0.0",
         port=int(os.environ.get("PORT", 5000))
     )
-
