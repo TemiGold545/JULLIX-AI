@@ -166,12 +166,7 @@ def chat():
             and isinstance(item.get("content"), str)
         ),
         ""
-    prompt += (
-    "The following is conversation history for context only. "
-    "Do not repeat the user's question or reproduce conversation labels. "
-    "Answer only the latest user message naturally.\n\n"
-    + "\n".join(valid_messages)
-)
+    prompt += "\n".join(valid_messages)
 
     if latest_question.strip():
         web_results = search_web(latest_question)
@@ -231,6 +226,14 @@ def chat():
 
         result = data.get("result") or {}
         reply = result.get("response", "")
+        reply = reply.strip()
+
+for prefix in ("Jullix:", "Assistant:", "AI:"):
+    if reply.startswith(prefix):
+        reply = reply[len(prefix):].strip()
+
+if reply.startswith("User:"):
+    reply = reply.split("\n", 1)[-1].strip()
 
         if not isinstance(reply, str) or not reply.strip():
             return jsonify({
