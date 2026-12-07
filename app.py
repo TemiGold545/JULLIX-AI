@@ -166,9 +166,12 @@ def chat():
             and isinstance(item.get("content"), str)
         ),
         ""
-    )
-
-    prompt += "\n".join(valid_messages)
+    prompt += (
+    "The following is conversation history for context only. "
+    "Do not repeat the user's question or reproduce conversation labels. "
+    "Answer only the latest user message naturally.\n\n"
+    + "\n".join(valid_messages)
+)
 
     if latest_question.strip():
         web_results = search_web(latest_question)
